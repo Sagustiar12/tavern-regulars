@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tavern Regulars — daily check-in on Gno.land</title>
+<style>
+  :root{--bg:#171310;--card:#241d17;--ink:#f3e9d7;--muted:#b8a88f;--gold:#f0b429;--line:#3a2f24}
+  *{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:radial-gradient(1000px 600px at 50% -10%,#3a2a18,var(--bg));color:var(--ink)}
+  .wrap{max-width:880px;margin:0 auto;padding:48px 20px 64px}
+  h1{font-size:44px;margin:0 0 8px}.sub{color:var(--muted);font-size:18px;margin:0 0 28px}
+  .stats{display:flex;gap:16px;flex-wrap:wrap;margin:24px 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 22px;min-width:180px}
+  .stat b{font-size:32px;color:var(--gold);display:block}.stat span{color:var(--muted);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin:16px 0}
+  h2{margin:0 0 12px;font-size:22px;color:var(--gold)}
+  table{width:100%;border-collapse:collapse}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+  a{color:var(--gold)}code{background:#100d0a;padding:2px 6px;border-radius:6px;font-size:13px;word-break:break-all}
+  .btn{display:inline-block;background:var(--gold);color:#1c1508;font-weight:bold;padding:12px 20px;border-radius:10px;text-decoration:none;margin:6px 8px 6px 0}
+  .btn.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+  .note{color:var(--muted);font-size:14px}pre{background:#100d0a;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🍺 Tavern Regulars</h1>
+  <p class="sub">A daily check-in tavern on Gno.land. Show up every day, grow your streak, earn your title, sign the guestbook.</p>
+
+  <div class="stats">
+    <div class="stat"><b id="regulars">…</b><span>regulars</span></div>
+    <div class="stat"><b id="checkins">…</b><span>total check-ins</span></div>
+    <div class="stat"><b id="season">…</b><span>current round (season)</span></div>
+  </div>
+
+  <a class="btn" id="checkinBtn" href="#">🚪 Check in on gnoweb</a>
+  <a class="btn ghost" id="realmBtn" href="#">🏆 View the tavern</a>
+
+  <div class="card">
+    <h2>🎖️ Titles</h2>
+    <table>
+      <tr><th>Streak</th><th>Title</th></tr>
+      <tr><td>30+ days</td><td>👑 Tavern Legend</td></tr>
+      <tr><td>14+ days</td><td>🍺 Regular</td></tr>
+      <tr><td>7+ days</td><td>🪑 Familiar Face</td></tr>
+      <tr><td>3+ days</td><td>👋 New Face</td></tr>
+      <tr><td>1+ day</td><td>🍻 First Pint</td></tr>
+    </table>
+    <p class="note">One check-in per UTC day. Miss a day and your streak resets — your best streak is kept forever.</p>
+  </div>
+
+  <div class="card">
+    <h2>🛠️ Check in with gnokey</h2>
+    <pre>gnokey maketx call \
+  -pkgpath "gno.land/r/g1n2n87499qyzs4c0r2rdfqr4ll08adrjkjvzu28/tavernregulars" \
+  -func CheckIn -args "Cheers!" \
+  -gas-fee 1000000ugnot -gas-wanted 2000000 -send "" \
+  -broadcast -chainid onyx-1 \
+  -remote https://rpc.onyx.testnets.gno.land:443 &lt;your-key&gt;</pre>
+    <p class="note">Need testnet GNOT? <a href="https://faucet.gno.land">faucet.gno.land</a> (Onyx).</p>
+  </div>
+
+  <p class="note">Everything lives in one Gno realm — state, streak math, ranking, guestbook and rendering. No server, no funds held. Built for the Gnome Tavern Hackathon.</p>
+</div>
+
+<script>
+const REALM = "gno.land/r/g1n2n87499qyzs4c0r2rdfqr4ll08adrjkjvzu28/tavernregulars";
+const GNOWEB = "https://onyx.testnets.gno.land/r/g1n2n87499qyzs4c0r2rdfqr4ll08adrjkjvzu28/tavernregulars";
+const RPC = "https://rpc.onyx.testnets.gno.land";
+document.getElementById("realmBtn").href = GNOWEB;
+document.getElementById("checkinBtn").href = GNOWEB + "$help&func=CheckIn&msg=Cheers!";
+
+async function qeval(expr) {
+  const path = "vm/qeval";
+  const data = REALM + "." + expr;
+  const url = RPC + "/abci_query?path=%22" + encodeURIComponent(path) + "%22&data=0x" +
+    [...new TextEncoder().encode(data)].map(b => b.toString(16).padStart(2, "0")).join("");
+  const r = await fetch(url);
+  const j = await r.json();
+  const b64 = j.result && j.result.response && j.result.response.Data;
+  if (!b64) throw new Error("no data");
+  return atob(b64);
+}
+
+(async () => {
+  try {
+    const stats = await qeval("GetStats()");
+    const m = stats.match(/\((\d+),(\d+)\)/);
+    if (m) {
+      document.getElementById("regulars").textContent = m[1];
+      document.getElementById("checkins").textContent = m[2];
+    }
+    document.getElementById("season").textContent = "#" + Math.floor(Date.now() / 86400000 / 7);
+  } catch (e) {
+    document.getElementById("regulars").textContent = "—";
+    document.getElementById("checkins").textContent = "—";
+  }
+})();
+</script>
+</body>
+</html>
